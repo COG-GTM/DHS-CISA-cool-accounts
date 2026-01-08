@@ -163,6 +163,220 @@ At this point the pre-commit checks will run against any files that
 you attempt to commit.  If you want to run the checks against the
 entire repo, just execute `pre-commit run --all-files`.
 
+## Coding Standards ##
+
+This section outlines the coding standards and best practices for contributing
+to the COOL accounts infrastructure.
+
+### Terraform Best Practices ###
+
+- **Use Modules**: Leverage existing modules from the cisagov organization when
+  available (e.g., `cisagov/provisionaccount-role-tf-module`)
+- **Variable Validation**: Add validation blocks to variables where appropriate
+- **Output Documentation**: Include descriptions for all outputs
+- **Resource Dependencies**: Use explicit dependencies (`depends_on`) only when
+  implicit dependencies are insufficient
+- **Data Sources**: Prefer data sources over hardcoded values for dynamic
+  resource references
+- **Locals**: Use locals for computed values that are used multiple times
+
+### Naming Conventions ###
+
+Follow these naming conventions for consistency across the codebase:
+
+- **Resources**: Use snake_case for resource names
+  (e.g., `aws_iam_role.provisionaccount_role`)
+- **Variables**: Use snake_case with descriptive names
+  (e.g., `provisionaccount_role_name`)
+- **Outputs**: Use snake_case matching the resource being output
+  (e.g., `provisionaccount_role`)
+- **Files**: Use snake_case for Terraform files (e.g., `provisionaccount.tf`)
+- **IAM Roles**: Use PascalCase for IAM role names (e.g., `ProvisionAccount`)
+- **IAM Policies**: Use PascalCase for IAM policy names
+  (e.g., `AssumeAnyRoleAnywhere`)
+
+### Tagging Requirements ###
+
+All AWS resources that support tags should include the following:
+
+```hcl
+tags = var.tags
+```
+
+The `tags` variable should be defined in each account's `variables.tf`:
+
+```hcl
+variable "tags" {
+  type        = map(string)
+  description = "Tags to apply to all AWS resources created."
+  default     = {}
+}
+```
+
+Common tags to include in `tfvars` files:
+
+- `Team`: The team responsible for the resources
+- `Application`: The application or account name
+- `Workspace`: The Terraform workspace name
+- `Environment`: The environment (e.g., "Production", "Development")
+
+### Module Usage Guidelines ###
+
+When using external modules:
+
+- Pin module versions using Git tags or commit SHAs
+- Document module sources in comments when not obvious
+- Prefer cisagov modules over third-party alternatives
+- Review module code before adoption for security implications
+
+Example:
+
+```hcl
+module "provisionaccount" {
+  source = "github.com/cisagov/provisionaccount-role-tf-module"
+  # Additional configuration...
+}
+```
+
+### Code Organization ###
+
+Each account directory should contain:
+
+- `backend.tf`: Backend configuration for Terraform state
+- `providers.tf`: AWS provider configuration
+- `variables.tf`: Input variable definitions
+- `outputs.tf`: Output definitions
+- `versions.tf`: Terraform and provider version constraints
+- `locals.tf`: Local value definitions (if needed)
+- `README.md`: Account-specific documentation
+- Additional `.tf` files for specific resources
+
+## Pull Request Review Checklist ##
+
+Use this checklist when reviewing pull requests:
+
+### Code Quality ###
+
+- [ ] Code follows the naming conventions documented above
+- [ ] Variables have appropriate descriptions and types
+- [ ] Outputs have descriptions
+- [ ] No hardcoded values that should be variables
+- [ ] Code is properly formatted (`terraform fmt`)
+- [ ] No unused variables or outputs
+
+### Security ###
+
+- [ ] IAM policies follow least privilege principle
+- [ ] No overly permissive resource policies (e.g., `*` resources)
+- [ ] Sensitive variables are marked as `sensitive = true`
+- [ ] No secrets or credentials in code
+- [ ] Trust relationships are appropriately scoped
+- [ ] S3 buckets block public access where appropriate
+
+### Documentation ###
+
+- [ ] README.md is updated if needed
+- [ ] Variable descriptions are clear and complete
+- [ ] Complex logic is commented
+- [ ] Breaking changes are documented
+
+### Testing ###
+
+- [ ] `terraform validate` passes
+- [ ] `terraform plan` shows expected changes
+- [ ] Pre-commit hooks pass
+- [ ] Changes have been tested in a non-production environment
+
+### Compatibility ###
+
+- [ ] Changes are backward compatible (or breaking changes are documented)
+- [ ] Provider version constraints are appropriate
+- [ ] Module version constraints are appropriate
+
+## Testing Requirements ##
+
+Before submitting a pull request, ensure your changes pass all validation:
+
+### Local Validation ###
+
+1. **Format Check**: Run `terraform fmt -check -recursive` to verify formatting
+1. **Validation**: Run `terraform validate` in each modified directory
+1. **Pre-commit Hooks**: Run `pre-commit run --all-files` to execute all linters
+
+### Pre-commit Hooks ###
+
+This repository uses pre-commit hooks to enforce code quality. The hooks
+include:
+
+- **Terraform**: `terraform_fmt`, `terraform_validate`
+- **Python**: `black`, `flake8`, `isort`, `mypy`, `bandit`
+- **Shell**: `shfmt`, `shellcheck`
+- **Markdown**: `markdownlint`
+- **YAML**: `yamllint`
+- **General**: JSON validation, trailing whitespace, end-of-file fixes
+
+To run all hooks manually:
+
+```console
+pre-commit run --all-files
+```
+
+### Terraform Init ###
+
+Before running `terraform validate`, you must initialize Terraform in each
+account directory:
+
+```console
+cd <account_directory>
+terraform init -backend=false
+```
+
+The `-backend=false` flag allows initialization without backend credentials,
+which is sufficient for validation purposes.
+
+## Security Review Checklist ##
+
+For changes that affect security-sensitive resources, use this additional
+checklist:
+
+### IAM Changes ###
+
+- [ ] New roles follow the principle of least privilege
+- [ ] Trust relationships are limited to necessary principals
+- [ ] Policy conditions are used where appropriate (e.g., `aws:PrincipalOrgID`)
+- [ ] No wildcard (`*`) actions unless absolutely necessary
+- [ ] No inline policies (use managed policies instead)
+- [ ] Role and policy names follow naming conventions
+
+### Network Changes ###
+
+- [ ] Security groups follow least-privilege principles
+- [ ] No unrestricted inbound access (0.0.0.0/0) unless explicitly required
+- [ ] VPC configurations are appropriate for the use case
+- [ ] Network ACLs are correctly configured
+
+### Data Protection ###
+
+- [ ] S3 buckets have appropriate access policies
+- [ ] S3 buckets block public access
+- [ ] Encryption at rest is enabled for sensitive data
+- [ ] KMS key policies follow least privilege
+- [ ] Sensitive outputs are marked as sensitive
+
+### Cross-Account Access ###
+
+- [ ] Cross-account roles have appropriate trust policies
+- [ ] External account access is documented and justified
+- [ ] Organization ID conditions are used where appropriate
+
+### Compliance ###
+
+- [ ] Changes comply with organizational security policies
+- [ ] Changes are documented appropriately
+- [ ] Security team review is requested for significant changes
+
+For more detailed security guidance, see [SECURITY.md](SECURITY.md).
+
 ## Public domain ##
 
 This project is in the public domain within the United States, and
